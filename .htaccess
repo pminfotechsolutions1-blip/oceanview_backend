@@ -1,19 +1,16 @@
 <IfModule mod_rewrite.c>
 
-# That was ONLY to protect you from 500 errors
-
-# if your server did not have mod_rewrite enabled
-
 RewriteEngine On
 
-# RewriteBase /
+# Uploaded images: /storage/... is served from storage/app/public, without the public/storage link
+# (a Git deploy removes the link, and symlink() is disabled on the hosting). Scripts are never served.
+RewriteRule ^storage/.*\.(php[0-9]?|phtml|phar)$ - [F,L,NC]
+RewriteRule ^storage/app/public/ - [L]
+RewriteRule ^storage/(.+)$ storage/app/public/$1 [L]
 
-# NOT needed unless you're using mod_alias to redirect
-
-RewriteCond %{REQUEST_URI} !/public
-
+# Direct all other requests to the /public folder. Only a path that STARTS with public/ is already there:
+# /api/public/... must go to Laravel too.
+RewriteRule ^public/ - [L]
 RewriteRule ^(.*)$ public/$1 [L]
-
-# Direct all requests to /public folder
 
 </IfModule>
