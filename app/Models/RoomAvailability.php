@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class RoomAvailability extends Model
+{
+    protected $fillable = [
+        'room_id',
+        'room_number',
+        'status',
+        'date',
+        'guest_name',
+        'reservation_id',
+    ];
+
+    public function room()
+    {
+        return $this->belongsTo(Room::class);
+    }
+}
