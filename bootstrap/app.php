@@ -19,8 +19,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
     })->create();
 
 // Hosting: each Git deploy can replace the whole site folder, so the server's .env is kept next to it in
-// marina_config/. Without that folder (local PC) the usual .env in the project is used.
-$serverConfig = dirname(__DIR__, 2).'/marina_config';
+// oceanview_config/. Without that folder (local PC) the usual .env in the project is used.
+$serverConfig = dirname(__DIR__, 2).'/oceanview_config';
 if (is_file($serverConfig.'/.env')) {
     $app->useEnvironmentPath($serverConfig);
 }
