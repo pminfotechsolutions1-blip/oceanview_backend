@@ -168,7 +168,8 @@ class RoomMaster extends Model
                         $record = $r;
                         break;
                     }
-                } else {
+                } elseif (!self::guestShiftedOut($roomId, $r->reservation_id)) {
+                    // (a guest shifted to another room keeps an ended slot here: this room is free of them)
                     $parentRes = \App\Models\Reservation::find($r->reservation_id);
                     if ($parentRes && !in_array(strtoupper($parentRes->status), ['CHECKED-OUT', 'CANCELLED', 'NO SHOW'])) {
                         $record = $r;
@@ -222,6 +223,23 @@ class RoomMaster extends Model
         }
 
         return $record;
+    }
+
+    /**
+     * Was this reservation's guest shifted OUT of this room (and not back into it)? The room keeps the
+     * guest's slot up to the shift time as history, so a slot alone does not mean they are still here.
+     */
+    public static function guestShiftedOut($roomId, $reservationId): bool
+    {
+        if (!$reservationId || \App\Models\CheckIn::where('reservation_id', $reservationId)->where('room_id', $roomId)->exists()) {
+            return false;
+        }
+        $last = \App\Models\RoomShift::where('reservation_id', $reservationId)
+            ->where(fn ($q) => $q->where('old_room_id', $roomId)->orWhere('new_room_id', $roomId))
+            ->orderByDesc('id')
+            ->first();
+
+        return $last && (int) $last->new_room_id !== (int) $roomId;
     }
 
     /**

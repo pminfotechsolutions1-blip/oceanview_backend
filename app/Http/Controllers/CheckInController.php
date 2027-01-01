@@ -497,6 +497,9 @@ class CheckInController extends Controller
             // Skip if reservation is already done (checked-out, cancelled, no show)
             if (in_array(strtoupper($conflictRes->status), ['CHECKED-OUT', 'CANCELLED', 'NO SHOW'])) continue;
 
+            // Skip a guest already shifted out of this room: they live in the new room, nothing to move
+            if (\App\Models\RoomMaster::guestShiftedOut($validated['room_id'], $conflictRes->id)) continue;
+
             // Find the next available room for the conflicting reservation's dates
             $conflictCheckIn = $conflictRes->check_in_date instanceof \DateTimeInterface
                 ? $conflictRes->check_in_date->format('Y-m-d') : $conflictRes->check_in_date;

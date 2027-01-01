@@ -58,7 +58,13 @@ class MaintenanceController extends Controller
 
             $hasActiveUnshiftedReservation = false;
 
+            // Guests already shifted to another room: their old slot here must not keep the room "occupied"
+            $shiftedOutIds = $overlappingReservations->keys()
+                ->filter(fn ($id) => \App\Models\RoomMaster::guestShiftedOut($validated['room_id'], $id))->values()->all();
+            $notShiftedOut = fn ($q) => $q->whereNull('reservation_id')->orWhereNotIn('reservation_id', $shiftedOutIds);
+
             foreach ($overlappingReservations as $reservationId => $slots) {
+                if (in_array($reservationId, $shiftedOutIds)) continue;
                 $reservation = $slots->first()->reservation;
                 if (!$reservation) continue;
 
@@ -154,6 +160,7 @@ class MaintenanceController extends Controller
             // Double check for direct check-ins (which have reservation_id = null)
             $activeOccupancy = \App\Models\RoomMaster::where('room_id', $validated['room_id'])
                 ->where('date', '>=', $validated['date'])
+                ->where($notShiftedOut)
                 ->whereNotIn('status', ['AVAILABLE', 'Available', 'READY', 'IN PROGRESS AVAILABLE', 'NOTREADY', 'NOT READY', 'MAINTENANCE', 'BLOCK', 'BLOCKED', 'ROOM SHIFT', 'IN PROGRESS', 'WAITING', 'CLEANING', 'CLEARED', 'COMPLETED'])
                 ->exists();
 
@@ -165,6 +172,7 @@ class MaintenanceController extends Controller
                 // 2. BLOCK the room in RoomMaster (Current Date) if it's not currently occupied
                 $isOccupiedToday = \App\Models\RoomMaster::where('room_id', $validated['room_id'])
                     ->where('date', $validated['date'])
+                ->where($notShiftedOut)
                 ->where(function($q) {
                     $q->where('status', 'like', 'CHECK%')
                       ->orWhere('status', 'like', 'DAYUSE%')
@@ -259,6 +267,7 @@ class MaintenanceController extends Controller
             }
 
             // Update the maintenance record
+            $wasActive = !in_array(strtoupper($maintenance->status ?? ''), ['COMPLETED', 'CLEARED']);
             $maintenance->update($input);
 
             // 2. Resolve Overall Room Status
@@ -344,6 +353,30 @@ class MaintenanceController extends Controller
                         'user_name' => $performingUser,
                         'tariff_by' => $performingUser,
                     ]);
+
+                // The room had no block to update (e.g. it was removed by another booking change): still show
+                // NOT READY today, unless a guest is in the room
+                $today = date('Y-m-d');
+                $hasManualSlot = \App\Models\RoomMaster::where('room_id', $maintenance->room_id)
+                    ->whereBetween('date', [min($today, date('Y-m-d', strtotime($maintenance->date))), $today])
+                    ->whereNull('reservation_id')
+                    ->exists();
+                $occupied = \App\Models\CheckIn::where('room_id', $maintenance->room_id)
+                    ->whereIn('status', ['CHECKED-IN', 'Checked-In', 'Checked-in', 'PARTIALLY CHECKED-OUT', 'Partially Checked-Out'])
+                    ->exists();
+                if ($wasActive && !$hasManualSlot && !$occupied) {
+                    \App\Models\RoomMaster::create([
+                        'room_id' => $maintenance->room_id,
+                        'room_number' => $maintenance->room_number,
+                        'status' => 'NOT READY',
+                        'date' => $today,
+                        'start_time' => '00:00:00',
+                        'end_time' => '23:59:59',
+                        'guest_name' => 'Cleared: ' . ($maintenance->remark ?? 'Maintenance Completed'),
+                        'user_name' => $performingUser,
+                        'tariff_by' => $performingUser,
+                    ]);
+                }
             }
 
             $shiftMessage = '';
