@@ -113,6 +113,10 @@ class RefundReportController extends Controller
             'expense_account_id' => 'nullable|integer', // account of its entry in Expenses
         ]);
 
+        if ($error = ExpenseController::refundAccountError((int) ($validated['expense_account_id'] ?? 0), $validated['pay_mode'])) {
+            return response()->json(['message' => $error], 422);
+        }
+
         if (!empty($validated['transaction_id'])) {
             return $this->storeFromTransaction($validated);
         }
@@ -123,7 +127,7 @@ class RefundReportController extends Controller
             $checkIn = CheckIn::findOrFail($validated['check_in_id']);
 
             // Create the Refund Report
-            $refund = RefundReport::create([
+            $refund = new RefundReport([
                 'room_number' => $checkIn->room_number,
                 'company_name' => $checkIn->company_name,
                 'booking_id' => $checkIn->booking_id,
@@ -138,6 +142,8 @@ class RefundReportController extends Controller
                 'time' => date('H:i:s'),
                 'remarks' => $validated['remarks'] ?? null,
             ]);
+            $refund->expenseAccountId = (int) ($validated['expense_account_id'] ?? 0) ?: null;
+            $refund->save(); // its Expenses entry is made here too (RefundReport model)
 
             // Sync to DayAmountTransaction Report
             \App\Models\DayAmountTransaction::create([
@@ -204,6 +210,9 @@ class RefundReportController extends Controller
             'remarks' => 'nullable|string',
             'expense_account_id' => 'nullable|integer',
         ]);
+        if ($error = ExpenseController::refundAccountError((int) ($in['expense_account_id'] ?? 0), $in['pay_mode'])) {
+            return response()->json(['message' => $error], 422);
+        }
         $row = $this->voucherRows($refundReport->id)->first();
         if (!$row) {
             return response()->json(['message' => 'The REFUND row of this voucher is missing. Delete the voucher and make it again.'], 422);

@@ -80,9 +80,9 @@ class DayAmountTransactionController extends Controller
         }
         $query->where('date', '>=', $from)->where('date', '<=', $to);
 
-        $history = self::withReceiptDescriptions(
+        $history = ExpenseController::withRefundAccounts(self::withReceiptDescriptions(
             $query->orderBy('date', 'desc')->orderBy('time', 'desc')->orderBy('id', 'desc')->get()->toArray()
-        );
+        ));
 
         // No Show with an advance paid: its unpaid balance goes to credit, so it is listed (and counted in the
         // TODAY / THIS MONTH credit). A No Show without credit carries no money and is not listed.
@@ -322,7 +322,7 @@ class DayAmountTransactionController extends Controller
                          ->orderBy('id', 'desc')
                          ->get();
 
-        $data = self::withReceiptDescriptions($results->toArray());
+        $data = ExpenseController::withRefundAccounts(self::withReceiptDescriptions($results->toArray()));
 
         // Beverages rows matching the search (item name / "beverages"), in the same period
         if (!$request->filled('company_name') && !$request->filled('booking_id') && !$request->filled('phone_number')) {

@@ -1260,12 +1260,16 @@ class ReservationController extends Controller
     {
         $in = $request->validate([
             'refund_amount' => 'required|numeric|min:0.01',
-            'pay_mode' => 'required|in:CASH,UPI',
+            'pay_mode' => 'required|string|max:50', // one of the chosen account's modes
             'expense_account_id' => 'nullable|integer',
             'phone_pay_number' => 'nullable|string|max:255',
             'phone_pay_name' => 'nullable|string|max:255',
             'remarks' => 'nullable|string|max:500',
         ], ['refund_amount.required' => 'Enter the refund amount.', 'pay_mode.required' => 'Select the pay mode.']);
+        $in['pay_mode'] = strtoupper(trim($in['pay_mode']));
+        if ($error = ExpenseController::refundAccountError((int) ($in['expense_account_id'] ?? 0), $in['pay_mode'])) {
+            return response()->json(['message' => $error], 422);
+        }
 
         DB::beginTransaction();
         try {

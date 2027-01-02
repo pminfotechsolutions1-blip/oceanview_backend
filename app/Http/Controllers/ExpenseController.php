@@ -128,6 +128,25 @@ class ExpenseController extends Controller
         return $id ? (int) $id : null;
     }
 
+    /**
+     * Hotel a refund's expense goes to: this server's own hotel, else the only hotel in Masters > Expenses (its name there
+     * can be just "HOTEL"). Only for refunds: localHotelId() also decides whether expenses are taken off Day Transaction.
+     */
+    private static function refundHotelId(): ?int
+    {
+        if ($id = self::localHotelId()) return $id;
+        $ids = DB::table('expense_hotels')->limit(2)->pluck('id');
+        return $ids->count() === 1 ? (int) $ids[0] : null;
+    }
+
+    /** Message when the chosen account does not have this pay mode (Masters > Expenses > Account Names), else null */
+    public static function refundAccountError(?int $accountId, ?string $mode): ?string
+    {
+        if (!$accountId) return null;
+        $mode = strtoupper(trim((string) $mode));
+        return self::refundAccount($mode, $accountId, null) ? null : "This account does not have the pay mode {$mode}.";
+    }
+
     /** Day Transaction column an expense pay mode comes out of (null = none) */
     public static function columnOf(?string $mode): ?string
     {
@@ -293,7 +312,7 @@ class ExpenseController extends Controller
             return;
         }
 
-        $hotelId = self::localHotelId();
+        $hotelId = self::refundHotelId();
         if (!$hotelId) return; // this hotel is not in Masters > Expenses
         $head = DB::table('expense_heads')->where('expense_hotel_id', $hotelId)->where('head_name', 'REFUND')->value('id')
             ?? DB::table('expense_heads')->insertGetId(['expense_hotel_id' => $hotelId, 'head_name' => 'REFUND', 'created_at' => now(), 'updated_at' => now()]);
@@ -326,7 +345,27 @@ class ExpenseController extends Controller
         return DB::table('expenses')->whereIn('refund_report_id', $refundIds)->pluck('expense_account_id', 'refund_report_id')->all();
     }
 
-    private function input(Request $request): array    {
+    /** REFUND rows of Day Amount Transactions: account_name = the account the refund was paid from, refund_mode = its pay mode */
+    public static function withRefundAccounts(array $rows): array
+    {
+        $ids = [];
+        foreach ($rows as $i => $r) {
+            if (strtoupper(trim((string) ($r['payment_type'] ?? ''))) === 'REFUND' && preg_match('/^VOC-(\d+)/i', (string) ($r['receipt_no'] ?? ''), $m)) {
+                $ids[$i] = (int) $m[1];
+            }
+        }
+        if (!$ids) return $rows;
+        $names = self::refundLinkReady()
+            ? DB::table('expenses')->whereIn('refund_report_id', $ids)->pluck('account_name', 'refund_report_id') : collect();
+        foreach ($ids as $i => $id) {
+            $rows[$i]['account_name'] = $names[$id] ?? null;
+            $rows[$i]['refund_mode'] = strtoupper(trim((string) ($rows[$i]['bank_id'] ?? ''))) ?: null;
+        }
+        return $rows;
+    }
+
+    private function input(Request $request): array
+    {
         $fail = fn ($m) => abort(response()->json(['message' => $m], 422));
 
         $hotel = DB::table('expense_hotels')->find((int) $request->input('expense_hotel_id'));
